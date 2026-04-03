@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Striker Run — The Endless Football Rush</title>
+<style>
+  /* ── Reset & Base ── */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #gameCanvas { display: block; width: 100vw; height: 100vh; }
+
+  /* ── HUD ── */
+  #hud {
+    position: fixed; top: 0; left: 0; width: 100%;
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 16px;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .hud-box {
+    background: rgba(0,0,0,0.6);
+    border-radius: 10px;
+    padding: 6px 14px;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    backdrop-filter: blur(4px);
+  }
+  .hud-box span { color: #FFD700; font-size: 18px; }
+
+  /* ── Power-up Bar ── */
+  #powerupBar {
+    position: fixed; bottom: 24px; left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    gap: 10px;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .pu-icon {
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.6);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    opacity: 0.3;
+    transition: opacity 0.3s;
+  }
+  .pu-icon.active {
+    opacity: 1;
+    animation: pulse 0.6s infinite alternate;
+  }
+  @keyframes pulse {
+    from { box-shadow: 0 0 6px 2px rgba(255,255,0,0.4); }
+    to   { box-shadow: 0 0 16px 6px rgba(255,255,0,0.9); }
+  }
+
+  /* ── Combo Display ── */
+  #combo {
+    position: fixed; top: 64px; left: 50%;
+    transform: translateX(-50%);
+    color: #FFD700;
+    font-size: 22px; font-weight: 800;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+    text-shadow: 0 0 12px rgba(255,200,0,0.8);
+    z-index: 10;
+    white-space: nowrap;
+  }
+
+  /* ── Overlay (Start / Game Over) ── */
+  #overlay {
+    position: fixed; top: 0; left: 0;
+    width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(8,8,24,0.9);
+    pointer-events: all;
+    z-index: 100;
+    padding: 20px;
+  }
+  #overlay h1 {
+    font-size: clamp(30px, 8vw, 58px);
+    font-weight: 900;
+    color: #FFD700;
+    text-shadow: 0 0 24px rgba(255,215,0,0.5);
+    letter-spacing: 3px;
+    margin-bottom: 4px;
+  }
+  #overlay h2 {
+    font-size: clamp(14px, 3.5vw, 22px);
+    font-weight: 600;
+    color: rgba(255,255,255,0.75);
+    margin-bottom: 20px;
+    letter-spacing: 1px;
+  }
+  .score-display {
+    font-size: clamp(18px, 4.5vw, 30px);
+    color: #fff; font-weight: 700;
+    margin: 5px 0;
+  }
+  .score-display span { color: #FFD700; }
+  .btn {
+    margin-top: 22px;
+    padding: 14px 44px;
+    border-radius: 32px;
+    border: none;
+    background: linear-gradient(135deg, #FFD700, #FF8C00);
+    color: #111;
+    font-size: clamp(15px, 3.5vw, 20px);
+    font-weight: 900;
+    cursor: pointer;
+    letter-spacing: 1.5px;
+    transition: transform 0.15s, box-shadow 0.15s;
+    pointer-events: all;
+    text-transform: uppercase;
+  }
+  .btn:hover  { transform: scale(1.07); box-shadow: 0 8px 28px rgba(255,180,0,0.5); }
+  .btn:active { transform: scale(0.96); }
+  #instructions {
+    margin-top: 18px;
+    color: rgba(255,255,255,0.55);
+    font-size: clamp(11px, 2.4vw, 14px);
+    text-align: center;
+    line-height: 1.8;
+  }
+  .powerup-legend {
+    display: flex; gap: 14px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .pl-item {
+    display: flex; align-items: center; gap: 6px;
+    color: rgba(255,255,255,0.7);
+    font-size: 12px;
+  }
+  .pl-dot {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    display: flex; align-items: center;
+    justify-content: center;
+    font-size: 13px;
+  }
+  .divider {
+    width: 60%; height: 1px;
+    background: rgba(255,255,255,0.12);
+    margin: 16px 0;
+  }
+</style>
+</head>
+<body>
+
+<!-- Game Canvas -->
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-box">⚽ <span id="scoreDisplay">0</span></div>
+  <div class="hud-box">🏃 <span id="speedDisplay">1.0x</span></div>
+  <div class="hud-box">🏆 <span id="hiDisplay">0</span></div>
+</div>
+
+<!-- Power-up icons -->
+<div id="powerupBar">
+  <div class="pu-icon" id="pu-boost"  style="background:#FF6B35" title="Speed Boost">⚡</div>
+  <div class="pu-icon" id="pu-magnet" style="background:#6B35FF" title="Ball Magnet">🧲</div>
+  <div class="pu-icon" id="pu-shield" style="background:#35C8FF" title="Shield">🛡️</div>
+</div>
+
+<!-- Combo display -->
+<div id="combo"></div>
+
+<!-- Start / Game Over overlay -->
+<div id="overlay">
+  <h1>⚽ STRIKER RUN</h1>
+  <h2 id="overlaySubtitle">The Endless Football Rush</h2>
+  <div class="score-display" id="overlayScore" style="display:none">
+    Score: <span id="finalScore">0</span>
+  </div>
+  <div class="score-display" id="overlayHi" style="display:none">
+    Best: <span id="finalHi">0</span>
+  </div>
+  <button class="btn" id="startBtn" onclick="startGame()">KICK OFF!</button>
+  <div id="instructions">
+    ← → Arrow Keys &nbsp;/&nbsp; Swipe Left/Right &nbsp;— Change Lane<br>
+    ↑ Space &nbsp;/&nbsp; Swipe Up &nbsp;— Jump over sliding tackles<br>
+    ↓ Arrow &nbsp;/&nbsp; Swipe Down &nbsp;— Slide under barriers<br>
+    Collect ⚽ for points &nbsp;·&nbsp; Dodge defenders!
+  </div>
+  <div class="divider"></div>
+  <div class="powerup-legend">
+    <div class="pl-item">
+      <div class="pl-dot" style="background:#FF6B35">⚡</div> Speed Dribble
+    </div>
+    <div class="pl-item">
+      <div class="pl-dot" style="background:#6B35FF">🧲</div> Ball Magnet
+    </div>
+    <div class="pl-item">
+      <div class="pl-dot" style="background:#35C8FF">🛡️</div> Shield
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  STRIKER RUN — Endless Football Runner
+//  Controls: Arrow Keys / WASD / Touch Swipe
+// ═══════════════════════════════════════════════════════════════
+
+const canvas  = document.getElementById('gameCanvas');
+const ctx     = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const hud     = document.getElementById('hud');
+const puBar   = document.getElementById('powerupBar');
+
+// ── World dimensions (set in resize()) ──────────────────────────
+let W, H, laneW, laneX, groundY;
+
+// ── Game state ───────────────────────────────────────────────────
+let running   = false;
+let score     = 0;
+let hiScore   = parseInt(localStorage.getItem('strikerRunHi') || '0');
+let dist      = 0;
+let speed     = 4;
+let baseSpeed = 4;
+let frameCount = 0;
+let lastTime   = 0;
+
+// Collections
+let balls      = [];
+let obstacles  = [];
+let powerups   = [];
+let particles  = [];
+
+// Combo system
+let combo      = 0;
+let comboTimer = 0;
+let ballsCollected = 0;
+
+// Touch tracking
+let touchStartX = 0, touchStartY = 0;
+let mouseDown   = false, mouseStartX = 0, mouseStartY = 0;
+
+// ── Player object ─────────────────────────────────────────────────
+const P = {
+  lane: 1, targetLane: 1,   // 0=left, 1=center, 2=right
+  x: 0, y: 0,
+  w: 30, h: 50,
+  laneX: 0,                 // smoothly interpolated x
+  vy: 0,
+  onGround: true,
+  sliding: false, slideTimer: 0,
+  invincible: false, invTimer: 0,
+  // Power-up flags
+  shield: false,
+  boost: false,  boostTimer: 0,
+  magnet: false, magnetTimer: 0,
+};
+
+// ═══════════════════════════════════════════════════════════════
+//  RESIZE — recalculate layout
+// ═══════════════════════════════════════════════════════════════
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+
+  laneW   = Math.min(W / 3.8, 140);
+  const totalW = laneW * 3;
+  const startX = (W - totalW) / 2;
+
+  laneX   = [
+    startX + laneW * 0.5,
+    startX + laneW * 1.5,
+    startX + laneW * 2.5,
+  ];
+
+  groundY = H * 0.78;
+  P.y     = groundY - P.h;
+  P.x     = laneX[P.lane];
+  P.laneX = laneX[P.lane];
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  START / RESTART
+// ═══════════════════════════════════════════════════════════════
+function startGame() {
+  overlay.style.display = 'none';
+  hud.style.display     = 'flex';
+  puBar.style.display   = 'flex';
+
+  running   = true;
+  score     = 0;
+  dist      = 0;
+  speed     = baseSpeed = 4;
+  frameCount = 0;
+  ballsCollected = 0;
+  combo = 0; comboTimer = 0;
+
+  balls = []; obstacles = []; powerups = []; particles = [];
+
+  // Reset player
+  P.lane = 1; P.targetLane = 1;
+  P.x    = laneX[1]; P.laneX = laneX[1];
+  P.y    = groundY - P.h;
+  P.vy   = 0; P.onGround = true;
+  P.sliding = false; P.slideTimer = 0;
+  P.invincible = false; P.invTimer = 0;
+  P.shield = false;
+  P.boost  = false; P.boostTimer  = 0;
+  P.magnet = false; P.magnetTimer = 0;
+
+  // Reset power-up UI
+  ['boost','magnet','shield'].forEach(id => {
+    document.getElementById('pu-' + id).classList.remove('active');
+  });
+
+  document.getElementById('hiDisplay').textContent = hiScore;
+  document.getElementById('combo').style.opacity   = '0';
+
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  GAME OVER
+// ═══════════════════════════════════════════════════════════════
+function endGame() {
+  running = false;
+
+  if (score > hiScore) {
+    hiScore = score;
+    localStorage.setItem('strikerRunHi', hiScore);
+  }
+
+  document.getElementById('overlaySubtitle').textContent  = 'FULL TIME!';
+  document.getElementById('finalScore').textContent        = score;
+  document.getElementById('finalHi').textContent           = hiScore;
+  document.getElementById('overlayScore').style.display   = 'block';
+  document.getElementById('overlayHi').style.display      = 'block';
+  document.getElementById('startBtn').textContent          = 'PLAY AGAIN';
+  overlay.style.display = 'flex';
+  hud.style.display     = 'none';
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  MAIN LOOP
+// ═══════════════════════════════════════════════════════════════
+function loop(ts) {
+  if (!running) return;
+  const dt = Math.min((ts - lastTime) / 16.67, 3); // delta-time (normalised)
+  lastTime = ts;
+  frameCount++;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  UPDATE
+// ═══════════════════════════════════════════════════════════════
+function update(dt) {
+  // ── Speed ramp ──
+  speed = baseSpeed + dist / 1200;
+  if (P.boost) speed *= 1.65;
+  speed = Math.min(speed, P.boost ? 18 : 14);
+
+  dist  += speed * dt * 0.5;
+  score  = Math.floor(dist * 0.8) + ballsCollected * 10 + combo * 5;
+
+  document.getElementById('scoreDisplay').textContent = score;
+  document.getElementById('speedDisplay').textContent =
+    (speed / baseSpeed).toFixed(1) + 'x';
+
+  // ── Player lane interpolation ──
+  P.laneX += (laneX[P.lane] - P.laneX) * 0.22 * dt;
+  P.x      = P.laneX;
+
+  // ── Jump / gravity ──
+  if (!P.onGround) {
+    P.vy += 0.6 * dt;
+    P.y  += P.vy * dt;
+    if (P.y >= groundY - P.h) {
+      P.y       = groundY - P.h;
+      P.vy      = 0;
+      P.onGround = true;
+    }
+  }
+
+  // ── Slide timer ──
+  if (P.sliding) {
+    P.slideTimer -= dt;
+    if (P.slideTimer <= 0) P.sliding = false;
+  }
+
+  // ── Power-up countdowns ──
+  if (P.boost) {
+    P.boostTimer -= dt;
+    if (P.boostTimer <= 0) {
+      P.boost = false;
+      document.getElementById('pu-boost').classList.remove('active');
+    }
+  }
+  if (P.magnet) {
+    P.magnetTimer -= dt;
+    if (P.magnetTimer <= 0) {
+      P.magnet = false;
+      document.getElementById('pu-magnet').classList.remove('active');
+    }
+  }
+  if (P.shield && P.invincible) {
+    P.invTimer -= dt;
+    if (P.invTimer <= 0) {
+      P.shield     = false;
+      P.invincible = false;
+      document.getElementById('pu-shield').classList.remove('active');
+    }
+  }
+
+  // ── Combo decay ──
+  if (comboTimer > 0) {
+    comboTimer -= dt;
+  } else {
+    combo = 0;
+    document.getElementById('combo').style.opacity = '0';
+  }
+
+  // ── Spawn rates (get harder over time) ──
+  const spawnRate = Math.max(60 - Math.floor(dist / 300) * 4, 22);
+  if (frameCount % spawnRate === 0)   spawnObstacle();
+  if (frameCount % 28   === 0)        spawnBall();
+  if (frameCount % 280  === 0)        spawnPowerup();
+
+  // ── Update footballs ──
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const b = balls[i];
+    b.y   += speed * dt;
+    b.rot += 0.05 * dt;
+
+    // Magnet attraction
+    if (P.magnet) {
+      const dx = P.x - b.x;
+      const dy = (P.y + P.h / 2) - b.y;
+      const d  = Math.sqrt(dx * dx + dy * dy);
+      if (d < 200) {
+        b.x += (dx / d) * 8 * dt;
+        b.y += (dy / d) * 8 * dt;
+      }
+    }
+
+    // Off-screen cull
+    if (b.y > H + 30) { balls.splice(i, 1); continue; }
+
+    // Collect collision
+    const dx = P.x - b.x;
+    const dy = (P.y + P.h / 2) - b.y;
+    if (Math.abs(dx) < 28 && Math.abs(dy) < 28) {
+      balls.splice(i, 1);
+      ballsCollected++;
+      combo++;
+      comboTimer = 90;
+      spawnParticles(b.x, b.y, '#FFD700', 8);
+      if (combo >= 3) showCombo(combo);
+    }
+  }
+
+  // ── Update obstacles ──
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    o.y += speed * dt;
+    if (o.y > H + 80) { obstacles.splice(i, 1); continue; }
+
+    // Collision detection
+    if (!P.invincible) {
+      const playerH  = P.sliding ? P.h * 0.5  : P.h;
+      const playerY  = P.sliding ? groundY - P.h * 0.5 : P.y;
+      const xOverlap = Math.abs(P.x - o.x) < (P.w * 0.5 + o.w * 0.5 - 6);
+
+      let hit = false;
+      if (xOverlap) {
+        if (o.type === 'cone' && P.onGround && !P.sliding) {
+          hit = Math.abs((P.y + P.h) - (o.y + o.h)) < 26;
+        } else if (o.type === 'tackle' && P.onGround && !P.sliding) {
+          hit = Math.abs(P.y + P.h - o.y - o.h) < 24;
+        } else if (o.type === 'barrier') {
+          hit = !P.sliding && P.y + P.h > o.y && P.y < o.y + o.h;
+        }
+      }
+
+      if (hit) {
+        if (P.shield) {
+          // Shield absorbs the hit
+          P.shield     = false;
+          P.invincible = false;
+          document.getElementById('pu-shield').classList.remove('active');
+          spawnParticles(P.x, P.y, '#35C8FF', 14);
+          obstacles.splice(i, 1);
+        } else {
+          endGame();
+          return;
+        }
+      }
+    }
+  }
+
+  // ── Update power-up pickups ──
+  for (let i = powerups.length - 1; i >= 0; i--) {
+    const p = powerups[i];
+    p.y   += speed * dt;
+    p.bob += 0.06 * dt;
+    if (p.y > H + 30) { powerups.splice(i, 1); continue; }
+
+    const dx = Math.abs(P.x - p.x);
+    const dy = Math.abs((P.y + P.h / 2) - p.y);
+    if (dx < 30 && dy < 30) {
+      applyPowerup(p.type);
+      spawnParticles(p.x, p.y, p.color, 12);
+      powerups.splice(i, 1);
+    }
+  }
+
+  // ── Update particles ──
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x    += p.vx * dt;
+    p.y    += p.vy * dt;
+    p.vy   += 0.3 * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  SPAWNERS
+// ═══════════════════════════════════════════════════════════════
+function spawnObstacle() {
+  const lane = Math.floor(Math.random() * 3);
+  const r    = Math.random();
+  // Weighted type selection
+  const type = r < 0.35 ? 'cone' : r < 0.70 ? 'tackle' : 'barrier';
+  const o    = { x: laneX[lane], y: -80, lane, type };
+
+  if (type === 'cone')    { o.w = 24; o.h = 30; }
+  else if (type === 'tackle') { o.w = 38; o.h = 22; }
+  else { // barrier — low (slideable) or high (jumpable)
+    o.w = 36;
+    o.h = Math.random() < 0.5 ? 28 : 52;
+  }
+
+  o.y = -o.h - Math.random() * 100;
+  obstacles.push(o);
+}
+
+function spawnBall() {
+  const lane = Math.floor(Math.random() * 3);
+  balls.push({ x: laneX[lane], y: -20, rot: 0 });
+}
+
+function spawnPowerup() {
+  const lane  = Math.floor(Math.random() * 3);
+  const types = [
+    { type: 'boost',  color: '#FF6B35', emoji: '⚡' },
+    { type: 'magnet', color: '#6B35FF', emoji: '🧲' },
+    { type: 'shield', color: '#35C8FF', emoji: '🛡️' },
+  ];
+  const t = types[Math.floor(Math.random() * types.length)];
+  powerups.push({ x: laneX[lane], y: -30, bob: 0, ...t });
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  APPLY POWER-UPS
+// ═══════════════════════════════════════════════════════════════
+function applyPowerup(type) {
+  if (type === 'boost') {
+    P.boost = true; P.boostTimer = 180;
+    document.getElementById('pu-boost').classList.add('active');
+  }
+  if (type === 'magnet') {
+    P.magnet = true; P.magnetTimer = 240;
+    document.getElementById('pu-magnet').classList.add('active');
+  }
+  if (type === 'shield') {
+    P.shield = true; P.invincible = true; P.invTimer = 300;
+    document.getElementById('pu-shield').classList.add('active');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════════════════════════
+function spawnParticles(x, y, color, n) {
+  for (let i = 0; i < n; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd   = 2 + Math.random() * 4;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd - 2,
+      color,
+      life: 20 + Math.random() * 20,
+    });
+  }
+}
+
+function showCombo(n) {
+  const el = document.getElementById('combo');
+  el.textContent  = n + 'x COMBO!';
+  el.style.opacity = '1';
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  DRAW
+// ═══════════════════════════════════════════════════════════════
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  drawBackground();
+  drawField();
+  drawBalls();
+  drawPowerupPickups();
+  drawObstacles();
+  drawPlayer();
+  drawParticles();
+}
+
+// ── Background: sky + stadium ────────────────────────────────────
+function drawBackground() {
+  // Sky
+  const sky = ctx.createLinearGradient(0, 0, 0, H * 0.55);
+  sky.addColorStop(0, '#0d1b3e');
+  sky.addColorStop(1, '#1a3a6e');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H * 0.55);
+
+  // Floodlight beams
+  ctx.save();
+  ctx.globalAlpha = 0.10;
+  ctx.fillStyle   = '#FFE066';
+  for (let i = 0; i < 4; i++) {
+    const lx = (W / 5) * (i + 1);
+    ctx.beginPath();
+    ctx.ellipse(lx, H * 0.02, 18, H * 0.36, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Stand / crowd band
+  ctx.fillStyle = '#12295a';
+  ctx.fillRect(0, 0, W, H * 0.18);
+
+  // Crowd silhouettes (animated)
+  ctx.fillStyle = '#1e3d7a';
+  for (let i = 0; i < 44; i++) {
+    const cx = ((i / 44) * W + frameCount * 0.025) % W;
+    const cy = H * 0.09 + Math.sin(i * 1.7 + frameCount * 0.014) * H * 0.025;
+    const r  = 5 + (i % 3) * 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Coloured seat rows
+  const rowColors = ['#c00', '#00a', '#c00', '#00a', '#fff', '#c00'];
+  for (let i = 0; i < rowColors.length; i++) {
+    ctx.fillStyle = rowColors[i];
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(0, H * (0.135 + i * 0.006), W, H * 0.005);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ── Field: grass + lane markings ─────────────────────────────────
+function drawField() {
+  // Grass
+  const fg = ctx.createLinearGradient(0, H * 0.18, 0, H);
+  fg.addColorStop(0,   '#1a6b2a');
+  fg.addColorStop(0.5, '#1d7a2e');
+  fg.addColorStop(1,   '#156024');
+  ctx.fillStyle = fg;
+  ctx.fillRect(0, H * 0.18, W, H);
+
+  // Moving pitch stripes
+  const stripeH = H * 0.12;
+  const offset  = (frameCount * speed * 0.4) % (stripeH * 2);
+  for (let y = H * 0.18 - offset; y < H + stripeH; y += stripeH * 2) {
+    ctx.fillStyle = 'rgba(0,0,0,0.07)';
+    ctx.fillRect(0, y, W, stripeH);
+  }
+
+  // Lane dividers (dashed)
+  const lW     = laneW * 3;
+  const lLeft  = (W - lW) / 2;
+  ctx.strokeStyle   = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth     = 2;
+  ctx.setLineDash([22, 18]);
+  ctx.lineDashOffset = -((frameCount * speed * 0.4) % 40);
+  for (let i = 0; i <= 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(lLeft + laneW * i, H * 0.18);
+    ctx.lineTo(lLeft + laneW * i, H);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Ground shadow under player
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(0, groundY + (P.sliding ? P.h * 0.5 : P.h) - 4, W, 8);
+
+  // Centre circle (decorative)
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth   = 2;
+  ctx.beginPath();
+  ctx.arc(W / 2, groundY + 24, laneW * 0.88, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+// ── Football pickups ──────────────────────────────────────────────
+function drawBalls() {
+  balls.forEach(b => {
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.rot);
+    drawFootball(0, 0, 10);
+    ctx.restore();
+  });
+}
+
+// Reusable football renderer
+function drawFootball(x, y, r) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle   = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#222';
+  ctx.lineWidth   = 1;
+  ctx.stroke();
+  // Stitch pattern
+  ctx.strokeStyle = '#444';
+  ctx.lineWidth   = 0.8;
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6);
+    ctx.stroke();
+  }
+}
+
+// ── Power-up pickups ──────────────────────────────────────────────
+function drawPowerupPickups() {
+  powerups.forEach(p => {
+    const bob = Math.sin(p.bob * 4) * 5;
+    ctx.save();
+    ctx.translate(p.x, p.y + bob);
+
+    // Glow ring
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fillStyle   = p.color + '33';
+    ctx.fill();
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth   = 2;
+    ctx.stroke();
+
+    // Emoji icon
+    ctx.font         = '18px sans-serif';
+    ctx.textAlign    = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(p.emoji, 0, 1);
+    ctx.restore();
+  });
+}
+
+// ── Obstacles ─────────────────────────────────────────────────────
+function drawObstacles() {
+  obstacles.forEach(o => {
+    ctx.save();
+    ctx.translate(o.x, o.y);
+
+    if (o.type === 'cone') {
+      // Traffic cone
+      ctx.fillStyle = '#FF4500';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-10, o.h);
+      ctx.lineTo(10, o.h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-7, o.h * 0.35, 14, 4);
+      ctx.fillRect(-7, o.h * 0.65, 14, 4);
+      ctx.fillStyle = '#444';
+      ctx.fillRect(-13, o.h - 4, 26, 6);
+
+    } else if (o.type === 'tackle') {
+      // Sliding defender (red jersey)
+      ctx.fillStyle = '#c0392b';
+      ctx.beginPath();
+      ctx.roundRect(-o.w / 2, 0, o.w, o.h, 6);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-o.w / 2 + 3, o.h * 0.4, o.w - 6, o.h * 0.18);
+      // Head
+      ctx.fillStyle = '#f5c97a';
+      ctx.beginPath();
+      ctx.arc(o.w / 2 - 9, o.h * 0.22, 9, 0, Math.PI * 2);
+      ctx.fill();
+      // Warning label
+      ctx.font         = 'bold 13px sans-serif';
+      ctx.textAlign    = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle    = '#FFD700';
+      ctx.fillText('⚠', 0, -6);
+
+    } else {
+      // Barrier
+      const isHigh  = o.h > 35;
+      ctx.fillStyle = isHigh ? '#8B4513' : '#888888';
+      ctx.beginPath();
+      ctx.roundRect(-o.w / 2, 0, o.w, o.h, 5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(-o.w / 2 + 4, 4, o.w - 8, 6);
+      // High barrier: padlock icon, low: yellow hazard stripe
+      if (isHigh) {
+        ctx.font         = '14px sans-serif';
+        ctx.textAlign    = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🔒', 0, o.h / 2);
+      } else {
+        ctx.fillStyle = '#FFE81A';
+        ctx.fillRect(-o.w / 2, 0, o.w, 5);
+        ctx.fillRect(-o.w / 2, o.h - 5, o.w, 5);
+      }
+    }
+    ctx.restore();
+  });
+}
+
+// ── Player character ──────────────────────────────────────────────
+function drawPlayer() {
+  const px      = P.x;
+  const slideH  = P.sliding ? P.h * 0.46  : P.h;
+  const py      = P.sliding ? groundY - slideH : P.y;
+  const pw      = P.sliding ? P.w * 1.6   : P.w;
+
+  ctx.save();
+
+  // Shield aura
+  if (P.shield) {
+    ctx.save();
+    ctx.globalAlpha  = 0.38 + 0.12 * Math.sin(frameCount * 0.16);
+    ctx.strokeStyle  = '#35C8FF';
+    ctx.lineWidth    = 4;
+    ctx.beginPath();
+    ctx.ellipse(px, py + slideH / 2, pw * 1.15, slideH * 0.62, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Invincibility flicker (brief after shield breaks)
+  if (P.invincible && !P.shield) {
+    if (Math.floor(frameCount / 4) % 2 === 0) { ctx.restore(); return; }
+  }
+
+  // Drop shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath();
+  ctx.ellipse(px, groundY + 5, pw * 0.7, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Running leg sway
+  const legSway = P.onGround && !P.sliding
+    ? Math.sin(frameCount * 0.22) * 8
+    : 0;
+
+  if (P.sliding) {
+    // ── Slide pose ──
+    ctx.fillStyle = '#2ecc71';  // green jersey
+    ctx.beginPath();
+    ctx.roundRect(px - pw / 2, py, pw, slideH, 8);
+    ctx.fill();
+    // Shorts stripe
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(px - pw / 2 + 4, py + slideH * 0.42, pw - 8, slideH * 0.14);
+    // Head
+    ctx.fillStyle = '#f5c97a';
+    ctx.beginPath();
+    ctx.arc(px + pw * 0.33, py + slideH * 0.22, 10, 0, Math.PI * 2);
+    ctx.fill();
+    // Hair
+    ctx.fillStyle = '#2c1810';
+    ctx.beginPath();
+    ctx.arc(px + pw * 0.33, py + slideH * 0.13, 10, Math.PI, 0);
+    ctx.fill();
+  } else {
+    // ── Running pose ──
+    // Legs
+    ctx.fillStyle = '#2c5f2e';
+    ctx.fillRect(px - 9, py + P.h * 0.6 + legSway,  10, P.h * 0.38);
+    ctx.fillRect(px - 1, py + P.h * 0.6 - legSway,  10, P.h * 0.38);
+    // Boots
+    ctx.fillStyle = '#111';
+    ctx.fillRect(px - 10, py + P.h * 0.92 + legSway, 13, 6);
+    ctx.fillRect(px - 2,  py + P.h * 0.92 - legSway, 13, 6);
+    // Jersey body
+    ctx.fillStyle = P.boost ? '#FF6B35' : '#2ecc71';
+    ctx.beginPath();
+    ctx.roundRect(px - pw / 2 + 2, py + P.h * 0.18, pw - 4, P.h * 0.46, 8);
+    ctx.fill();
+    // Collar
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(px - 5, py + P.h * 0.18, 10, 5);
+    // Arms
+    ctx.fillStyle = '#f5c97a';
+    ctx.fillRect(px - pw / 2 - 3, py + P.h * 0.22, 8, P.h * 0.28);
+    ctx.fillRect(px + pw / 2 - 5, py + P.h * 0.22, 8, P.h * 0.28);
+    // Number 9
+    ctx.fillStyle    = '#ffffff';
+    ctx.font         = 'bold 11px sans-serif';
+    ctx.textAlign    = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('9', px, py + P.h * 0.44);
+    // Ball at feet
+    if (P.onGround) {
+      ctx.save();
+      ctx.translate(px + 10 + legSway * 0.4, py + P.h - 8);
+      drawFootball(0, 0, 6);
+      ctx.restore();
+    }
+    // Head
+    ctx.fillStyle = '#f5c97a';
+    ctx.beginPath();
+    ctx.arc(px, py + P.h * 0.1, 11, 0, Math.PI * 2);
+    ctx.fill();
+    // Hair
+    ctx.fillStyle = '#2c1810';
+    ctx.beginPath();
+    ctx.arc(px, py + P.h * 0.04, 11, Math.PI, 0);
+    ctx.fill();
+    // Eyes
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.arc(px - 4, py + P.h * 0.1, 1.8, 0, Math.PI * 2);
+    ctx.arc(px + 4, py + P.h * 0.1, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+// ── Particles ─────────────────────────────────────────────────────
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life / 32);
+    ctx.fillStyle   = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CONTROLS
+// ═══════════════════════════════════════════════════════════════
+function moveLeft()  { if (P.lane > 0) P.lane--; }
+function moveRight() { if (P.lane < 2) P.lane++; }
+function jump()  { if (P.onGround) { P.vy = -12; P.onGround = false; P.sliding = false; } }
+function slide() { if (P.onGround) { P.sliding = true; P.slideTimer = 38; } }
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (!running) return;
+  switch (e.key) {
+    case 'ArrowLeft':  case 'a': moveLeft();           break;
+    case 'ArrowRight': case 'd': moveRight();           break;
+    case 'ArrowUp':    case 'w':
+    case ' ':          e.preventDefault(); jump();      break;
+    case 'ArrowDown':  case 's': slide();               break;
+  }
+});
+
+// Touch (mobile swipe)
+canvas.addEventListener('touchstart', e => {
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+}, { passive: true });
+
+canvas.addEventListener('touchend', e => {
+  if (!running) return;
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    if (Math.abs(dx) > 25) dx < 0 ? moveLeft() : moveRight();
+  } else {
+    if (Math.abs(dy) > 25) dy < 0 ? jump() : slide();
+  }
+}, { passive: true });
+
+// Mouse drag (desktop swipe simulation)
+canvas.addEventListener('mousedown', e => {
+  mouseDown = true; mouseStartX = e.clientX; mouseStartY = e.clientY;
+});
+canvas.addEventListener('mouseup', e => {
+  if (!mouseDown || !running) { mouseDown = false; return; }
+  mouseDown = false;
+  const dx = e.clientX - mouseStartX;
+  const dy = e.clientY - mouseStartY;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    if (Math.abs(dx) > 20) dx < 0 ? moveLeft() : moveRight();
+  } else {
+    if (Math.abs(dy) > 20) dy < 0 ? jump() : slide();
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════════
+window.addEventListener('resize', resize);
+resize();
+// Pre-fill best score on start screen
+document.getElementById('hiDisplay').textContent = hiScore;
+</script>
+</body>
+</html>
